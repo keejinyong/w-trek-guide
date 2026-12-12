@@ -1,26 +1,24 @@
-# W Trek Offline Guide (iOS PWA)
+# W Trek Offline Guide (v2)
 
-An offline-first iOS Progressive Web App guide for the 5-day East-to-West Torres del Paine W Trek (`Chileno -> Cuernos -> Paine Grande -> Grey`), built in the **Field Notes** design system shared with [`city-flow-app`](https://github.com/keejinyong/city-flow-app) and [`weather`](https://github.com/keejinyong/weather).
+An offline-first iOS Progressive Web App (PWA) for the 5-day / 4-night East-to-West Torres del Paine W Trek (`Chileno -> Cuernos -> Paine Grande -> Grey`), styled in the warm Field Notes design system.
 
-## Privacy & Offline Architecture
+**Live App:** https://keejinyong.github.io/w-trek-guide/
 
-- **Zero plaintext personal data in git:** This public repository holds only the general W Trek trail guide, live 12-16 Dec 2026 ECMWF + GFS sector weather snapshot, Grey suspension bridges safety comparison, camp logistics, CONAF cutoffs, and park emergency numbers. All personal booking references, passport numbers, insurance details, host addresses, and tailored gear notes are stored in **`vault.enc.json`**, encrypted with **AES-256-GCM** using a 32-byte key that never enters the repository.
-- **1-Tap Magic Link + iOS 17.2+ Home Screen Handoff (`#k=...`):** Open your private Magic Link once in iPhone Safari to decrypt `vault.enc.json` locally via the Web Crypto API, save the passkey to `localStorage`, scrub `#k=` from the URL bar, and mirror it to a path-scoped `SameSite=Lax; Secure` cookie so **Add to Home Screen** on iOS 17.2+ carries the unlock into the standalone PWA automatically.
-- **100% Airplane Mode Offline Cache (`sw.js`):** Precaches every HTML, CSS, JS, font, SVG, icon, and `vault.enc.json` asset under its own isolated cache prefix (`w-trek-guide-shell-v1`) so it safely shares the `keejinyong.github.io` origin with `city-flow-app` and `weather` without interfering with their caches.
+## What Is Inside (v2)
 
-## iPhone Setup Before Entering the Park
+- **GPS-Verified Distances & Elevations:** Every sub-segment across all 5 days is cross-checked against OSM/DEM GPX consensus and official CONAF 2026-2027 tables, with exact official sign vs GPS discrepancy notes (e.g., Welcome Center `+1.0 km` approach, `12.1 km` Atajo shortcut saving `4.1-5.7 km`, and the `1.2 km` GPS vs `2.0 km` CONAF sign gap between Frances and Italiano).
+- **Interactive Route Toggles:** Dynamically switch Day 1 Base Torres (`Day 1 PM` vs `Sun 06:00 Backup`), Day 3 French Valley (`Mirador Britanico 23.3 km` vs `Mirador Frances 16.9 km`), and Day 5 Grey morning (`Mirador Glaciar Grey 12.3 km` vs `Direct 10.5 km` vs `+Bridge 1 14.5 km` vs `+Bridge 2 17.5 km`) with instant recalculation across all charts and totals.
+- **Offline Vector Topographic Map & Live iPhone GPS:** Aspect-accurate WGS84 SVG map of Lago Nordenskjold, Lago Pehoe, Lago Skottsberg, Lago Grey, massif peaks, and all 20 waypoints. Uses the iPhone hardware GPS chip in Airplane Mode to drop a live pin and report distance to the nearest landmark and camp.
+- **Proportional Elevation Profile:** True km-scaled elevation chart color-coded by gradient steepness (`<6%`, `6-10%`, `11%+`).
+- **Offline Pace & Cutoff Calculator:** Pick your current landmark, Chile clock time (`CLT`), and pace (`Beginner`, `Steady`, `Brisk`) for live ETAs and `GO / CAUTION / TURN BACK` status against CONAF, Vertice, and Lago Pehoe catamaran cutoffs.
+- **ECMWF + GFS Weather Confidence Ribbons:** Interactive 3-hourly temperature spread bands, rainfall bars, directional wind gusts, baked 12 Dec 00Z snapshot, plus one-tap Wi-Fi refresh via Open-Meteo.
+- **2026 Ground Ops, Trail Spanish & Tent Night-Vision Mode:** Camp check-in desks, meal shifts, shower windows, `00:00-06:00` power shutoffs, free Refugio Grey lockers, verified Grey suspension bridge specs (`52.8 m x 45 m` Puente Guardas), offline trail Spanish phrasebook, instant full-guide search, and low-glare red/amber Tent Night-Vision theme.
+- **Private-by-Default Architecture with AES-256-GCM Personal Vault:** Public source contains no personal names, passports, booking codes, or addresses. Personal details live strictly in `vault.enc.json` decrypted client-side via a 32-byte key in the URL `#k=` fragment (never sent to servers, scrubbed immediately from browser history).
 
-1. Open your Magic Link in **iPhone Safari** while on Wi-Fi and wait for the header pills to show **`Offline Ready ✓`** and **`Vault Unlocked`**.
-2. Tap Safari's **Share** icon -> **Add to Home Screen** -> **Add**.
-3. Open the **W Trek** icon from your Home Screen once, then toggle **Airplane Mode** to verify all 5 tabs (`Route`, `Weather`, `Checklist`, `Camps`, `Vault`) load with no signal.
-
-## Verification & Tests
+## Verification
 
 ```bash
-node --check sw.js
-node --check src/crypto.js
-node --check src/data.js
-node --check src/app.js
+for f in sw.js src/*.js; do node --check "$f"; done
 node --test tests/*.test.mjs
 node tests/smoke.mjs
 ```

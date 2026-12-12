@@ -7,7 +7,7 @@
 // origin (keejinyong.github.io), so they share Cache Storage. Only ever delete
 // caches matching this app's own prefix (`w-trek-guide-shell-`).
 const CACHE_PREFIX = 'w-trek-guide-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,9 @@ const SHELL_ASSETS = [
   './topo.svg',
   './vendor/fonts/bricolage-grotesque.woff2',
   './src/crypto.js',
+  './src/trail.js',
+  './src/weather-viz.js',
+  './src/map-viz.js',
   './src/data.js',
   './src/app.js',
   './vault.enc.json',

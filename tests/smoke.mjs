@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SCREENSHOT_DIR = process.env.WTREK_SCREENSHOT_DIR || '';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -159,13 +160,20 @@ async function launchCdp(chromePath) {
     return res.result ? res.result.value : undefined;
   };
 
+  const snap = async (filename) => {
+    if (!SCREENSHOT_DIR) return;
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    const res = await send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(SCREENSHOT_DIR, filename), Buffer.from(res.data, 'base64'));
+  };
+
   const cleanup = () => {
     try { ws.close(); } catch (_e) {}
     try { proc.kill('SIGKILL'); } catch (_e) {}
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (_e) {}
   };
 
-  return { send, evalJs, events, cleanup };
+  return { send, evalJs, snap, events, cleanup };
 }
 
 async function sleep(ms) {
@@ -190,6 +198,15 @@ async function run() {
       deviceScaleFactor: 3,
       mobile: true,
     });
+    await cdp.send('Browser.grantPermissions', {
+      origin: baseUrl,
+      permissions: ['geolocation'],
+    });
+    await cdp.send('Emulation.setGeolocationOverride', {
+      latitude: -51.0268,
+      longitude: -73.0405,
+      accuracy: 10,
+    });
 
     // 1. Load locked public view
     await cdp.send('Page.navigate', { url: `${baseUrl}/` });
@@ -199,13 +216,15 @@ async function run() {
       title: document.getElementById('brand-title')?.textContent,
       vaultPill: document.getElementById('vault-pill-text')?.textContent,
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
-      dayChips: document.querySelectorAll('.day-chip').length,
-      elevNodes: document.querySelectorAll('.elev-node').length
+      dayChips: document.querySelectorAll('#global-day-strip .day-chip').length,
+      totalKm: document.getElementById('hero-total-km')?.textContent,
+      elevSvg: Boolean(document.querySelector('.elev-svg'))
     })`);
     assert.equal(lockedState.title, 'W Trek Offline Guide');
     assert.equal(lockedState.vaultPill, 'Vault Locked');
     assert.equal(lockedState.dayChips, 5);
-    assert.equal(lockedState.elevNodes, 13);
+    assert.equal(lockedState.totalKm, '72.4 km');
+    assert.equal(lockedState.elevSvg, true);
     assert.ok(lockedState.overflowX <= 1, `Horizontal overflow on iPhone width: ${lockedState.overflowX}px`);
 
     // 2. Navigate with Magic Link -> unlock vault, scrub hash, set cookie, wait for SW precache
@@ -226,31 +245,112 @@ async function run() {
     assert.equal(unlocked.hashAfterScrub, '', 'Magic Link #k= must be scrubbed from URL bar');
     assert.equal(unlocked.vaultPill, 'Vault Unlocked');
     assert.equal(unlocked.metaRef, 'SYNTH-9999 · PAID');
-    assert.equal(unlocked.offlinePill, 'Offline Ready ✓');
+    assert.equal(unlocked.offlinePill, 'Offline ✓');
     assert.equal(unlocked.hasCookie, true, 'iOS A2HS handoff cookie should be written in browser tab');
     assert.match(unlocked.vaultText, /SYNTH-9999/);
 
-    // 3. Test tab switching, day selection, and persistent checklist
-    const interactions = await cdp.evalJs(`(() => {
+    await cdp.snap('01_route_elev.png');
+
+    // 3. Test v2 features: Vector Trail Map + live Offline GPS pin, Route toggles, Pace Calc, Weather Ribbon, Search, Spanish, Tent Night theme, Checklist in-place check
+    const v2Flow = await cdp.evalJs(`(async () => {
+      // Trigger live Offline GPS (mocked at Campamento Italiano!)
+      document.getElementById('locate-gps-btn').click();
+      await new Promise((r) => setTimeout(r, 400));
+      const hasMap = Boolean(document.querySelector('.trail-map-svg'));
+      const hasGpsPin = Boolean(document.querySelector('.map-gps-pin'));
+      const gpsText = document.querySelector('.gps-status')?.textContent || '';
+
+      // Switch to Day 3 & toggle Mirador Frances vs Britanico -> confirm live km recalculation!
+      document.querySelector('#global-day-strip .day-chip[data-select-day="3"]').click();
+      const day3BritKm = document.getElementById('hero-total-km')?.textContent;
+      document.querySelector('button[data-opt-key="day3Target"][data-opt-val="frances"]').click();
+      const day3FranKm = document.getElementById('hero-total-km')?.textContent;
+
+      // Test Pace Calculator cutoff detection on Day 3
+      const timeInput = document.getElementById('calc-time');
+      timeInput.value = '12:15';
+      timeInput.dispatchEvent(new Event('change'));
+      const paceHasCutoffWarn = document.querySelector('.calc-card')?.textContent.includes('MISSES CUTOFF') || false;
+
+      // Restore Britanico & scroll map into view for visual audit
+      document.querySelector('button[data-opt-key="day3Target"][data-opt-val="britanico"]').click();
+      document.querySelector('.trail-map-wrap')?.scrollIntoView({ behavior: 'instant', block: 'center' });
+
+      return { hasMap, hasGpsPin, gpsText, day3BritKm, day3FranKm, paceHasCutoffWarn };
+    })()`);
+    assert.equal(v2Flow.hasMap, true, 'Vector trail map should render');
+    assert.equal(v2Flow.hasGpsPin, true, 'Mocked GPS inside park should render pulsing pin');
+    assert.match(v2Flow.gpsText, /Italiano/);
+    assert.equal(v2Flow.day3BritKm, '72.4 km');
+    assert.equal(v2Flow.day3FranKm, '66 km');
+    assert.equal(v2Flow.paceHasCutoffWarn, true, 'Late departure must trigger cutoff alert');
+
+    await sleep(300);
+    await cdp.snap('02_route_map_gps.png');
+
+    await cdp.evalJs(`document.querySelector('.calc-card')?.scrollIntoView({ behavior: 'instant', block: 'center' });`);
+    await sleep(250);
+    await cdp.snap('02b_pace_calc.png');
+
+    // 4. Test Weather Confidence Ribbon, Camps Spanish, Search Sheet, Checklist in-place patch, and Tent Night theme
+    const tabsCheck = await cdp.evalJs(`(() => {
+      document.querySelector('#mobile-nav button[data-tab="weather"]').click();
+      const hasRibbon = Boolean(document.querySelector('.hourly-svg .hs-band'));
+      const hasBridge52 = document.getElementById('panel-weather').textContent.includes('52.8 m');
+      const overflowWx = document.documentElement.scrollWidth - window.innerWidth;
+
+      document.querySelector('#mobile-nav button[data-tab="camps"]').click();
+      const hasSpanish = document.getElementById('panel-camps').textContent.includes('tarjetas PDI');
+
       document.querySelector('#mobile-nav button[data-tab="checklist"]').click();
       const firstBox = document.querySelector('input[data-check-id="c1"]');
       firstBox.click();
-      document.querySelector('#mobile-nav button[data-tab="weather"]').click();
-      const weatherHasStorm = document.getElementById('panel-weather').textContent.includes('41–87 mm');
-      document.querySelector('#mobile-nav button[data-tab="route"]').click();
-      document.querySelector('.day-chip[data-select-day="4"]').click();
-      const day4Title = document.querySelector('#panel-route h2 + div, #panel-route .card h2')?.textContent || '';
-      return {
-        checkedSaved: JSON.parse(localStorage.getItem('wtrek_checks_v1') || '{}').c1 === true,
-        weatherHasStorm,
-        routeText: document.getElementById('panel-route').textContent
-      };
-    })()`);
-    assert.equal(interactions.checkedSaved, true);
-    assert.equal(interactions.weatherHasStorm, true);
-    assert.match(interactions.routeText, /Day 4 \(Tue 15 Dec\)/);
+      const c1Saved = JSON.parse(localStorage.getItem('wtrek_checks_v1') || '{}').c1 === true;
+      const pctText = document.getElementById('check-progress-pct')?.textContent;
 
-    // 4. TRUE AIRPLANE MODE TEST: kill network completely, reload from scratch, verify full offline render!
+      // Test Global Search Sheet
+      document.getElementById('search-btn').click();
+      const searchIn = document.getElementById('search-input');
+      searchIn.value = 'locker';
+      searchIn.dispatchEvent(new Event('input'));
+      const searchHits = document.querySelectorAll('#search-results .search-hit').length;
+      document.getElementById('close-search-btn').click();
+
+      // Switch to Weather Day 4 Storm Ribbon for visual audit
+      document.querySelector('#mobile-nav button[data-tab="weather"]').click();
+      document.getElementById('wx-day-card-4')?.scrollIntoView({ behavior: 'instant', block: 'center' });
+      return { hasRibbon, hasBridge52, overflowWx, hasSpanish, c1Saved, pctText, searchHits };
+    })()`);
+    assert.equal(tabsCheck.hasRibbon, true, 'Weather tab must render smooth SVG confidence ribbon');
+    assert.equal(tabsCheck.hasBridge52, true, 'Verified 52.8 m Puente Guardas dimension must appear');
+    assert.ok(tabsCheck.overflowWx <= 1, `Weather tab horizontal overflow: ${tabsCheck.overflowWx}px`);
+    assert.equal(tabsCheck.hasSpanish, true, 'Camps tab must include offline Spanish phrasebook');
+    assert.equal(tabsCheck.c1Saved, true);
+    assert.notEqual(tabsCheck.pctText, '0%');
+    assert.ok(tabsCheck.searchHits >= 1, 'Search for "locker" should find Grey locker tip');
+
+    await sleep(300);
+    await cdp.snap('03_weather_ribbon.png');
+
+    // Screenshot Vault unlocked & Tent Night mode (wait 350ms for CSS transition)
+    await cdp.evalJs(`document.querySelector('#mobile-nav button[data-tab="vault"]').click();`);
+    await sleep(350);
+    await cdp.snap('04_vault_unlocked.png');
+
+    // Verify Tent Night-Vision theme toggle works cleanly
+    const nightTheme = await cdp.evalJs(`(() => {
+      document.getElementById('theme-btn').click(); // dark
+      document.getElementById('theme-btn').click(); // night
+      return document.documentElement.getAttribute('data-theme');
+    })()`);
+    assert.equal(nightTheme, 'night');
+    await sleep(400);
+    await cdp.snap('05_tent_night_mode.png');
+
+    // Reset to light theme before offline reload
+    await cdp.evalJs(`document.getElementById('theme-btn').click();`);
+
+    // 5. TRUE AIRPLANE MODE TEST: kill network completely, reload from scratch, verify full offline render!
     await cdp.send('Network.emulateNetworkConditions', {
       offline: true,
       latency: 0,
@@ -265,19 +365,21 @@ async function run() {
       title: document.getElementById('brand-title')?.textContent,
       vaultPill: document.getElementById('vault-pill-text')?.textContent,
       metaRef: document.getElementById('meta-ref')?.textContent,
+      totalKm: document.getElementById('hero-total-km')?.textContent,
       c1Persisted: JSON.parse(localStorage.getItem('wtrek_checks_v1') || '{}').c1 === true,
       vaultHasRef: (document.getElementById('panel-vault')?.textContent || '').includes('SYNTH-9999')
     })`);
     assert.equal(offlineCheck.title, 'W Trek Offline Guide');
     assert.equal(offlineCheck.vaultPill, 'Vault Unlocked');
     assert.equal(offlineCheck.metaRef, 'SYNTH-9999 · PAID');
+    assert.equal(offlineCheck.totalKm, '72.4 km');
     assert.equal(offlineCheck.c1Persisted, true);
     assert.equal(offlineCheck.vaultHasRef, true);
 
     const jsErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     assert.equal(jsErrors.length, 0, `Uncaught JS exceptions: ${JSON.stringify(jsErrors)}`);
 
-    console.log('PASS: W Trek PWA smoke test passed (iPhone 390x844, Magic Link unlock, SW precache, true Airplane Mode reload).');
+    console.log('PASS: W Trek PWA v2 smoke test passed (iPhone 390x844, GPS map pin, dynamic km toggles, pace cutoffs, weather ribbon, search, night mode, SW v2 Airplane Mode reload).');
   } finally {
     cdp.cleanup();
     server.close();
