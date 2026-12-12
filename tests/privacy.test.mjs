@@ -61,3 +61,13 @@ test('Every file listed in sw.js SHELL_ASSETS exists on disk', () => {
     assert.ok(fs.existsSync(full), `Missing precached asset: ${rel}`);
   }
 });
+
+test('No em dashes (U+2014) appear in user-facing app files', () => {
+  const files = walkFiles(ROOT).filter((f) => /\.(html|js|mjs|css|md)$/.test(f));
+  for (const file of files) {
+    if (path.basename(file) === 'privacy.test.mjs') continue;
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(text.includes('\u2014'), false, `Em dash U+2014 found in ${path.relative(ROOT, file)}`);
+  }
+});
+

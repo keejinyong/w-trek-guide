@@ -4,19 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>W Trek Offline Guide · Torres del Paine</title>
-  <meta name="description" content="Offline-first iOS guide for the 5-day East-to-West Torres del Paine W Trek: day playbooks, ECMWF+GFS weather, camp logistics, and encrypted personal booking vault.">
+  <meta name="description" content="Offline-first iOS trail companion for the 5-day East-to-West Torres del Paine W Trek: GPS-verified distances, offline vector map, pace & cutoff calculator, ECMWF+GFS weather, camp ops, and encrypted personal booking vault.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="W Trek">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" id="theme-color-meta" content="#173B30">
+  <meta name="theme-color" id="theme-color-meta" content="#F1EEE6">
   <script>
     try {
-      var wt = localStorage.getItem('wtrek_theme');
-      var dark = wt === 'dark' || (wt !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-      if (dark) document.getElementById('theme-color-meta').setAttribute('content', '#0D221B');
+      var wt = localStorage.getItem('wtrek_theme') || 'auto';
+      var resolved = wt;
+      if (wt === 'auto') {
+        resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', resolved);
+      var meta = document.getElementById('theme-color-meta');
+      if (meta) {
+        meta.setAttribute('content', resolved === 'night' ? '#100A09' : (resolved === 'dark' ? '#0B1411' : '#F1EEE6'));
+      }
     } catch (e) {}
   </script>
   <link rel="manifest" href="./manifest.webmanifest">
@@ -26,7 +32,7 @@
   <link rel="preload" href="./vendor/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
+<body data-tab="route" data-booting>
   <!-- Inline SVG Icon Sprite (works 100% offline) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <symbol id="i-mountain" viewBox="0 0 24 24"><path d="M3 19L9.5 7l4.2 7 2.8-4L21 19z"/><path d="M7.5 11l2 1.8 2-1.8"/></symbol>
@@ -34,42 +40,45 @@
     <symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></symbol>
     <symbol id="i-tent" viewBox="0 0 24 24"><path d="M3 19L12 4l9 15z"/><path d="M9.5 19L12 13l2.5 6"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2l7.2 2.9v5.4c0 4.4-3 8.1-7.2 9.3-4.2-1.2-7.2-4.9-7.2-9.3V6.1z"/><path d="M9 12.2l2.1 2.1 4-4.1"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></symbol>
-    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.2-1.5"/></symbol>
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7.5h9.5M18.5 7.5H20M4 16.5h3.5M12.5 16.5H20"/><circle cx="16" cy="7.5" r="2.4"/><circle cx="10" cy="16.5" r="2.4"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v5l3.5 2"/></symbol>
+    <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 3.2C8.5 8 6 11.4 6 14.5a6 6 0 0 0 12 0C18 11.4 15.5 8 12 3.2z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5.2 3.8h3.2l1.6 4.1-2.1 1.3a10.6 10.6 0 0 0 4.9 4.9l1.3-2.1 4.1 1.6v3.2a1.7 1.7 0 0 1-1.8 1.7A14.6 14.6 0 0 1 3.5 5.6a1.7 1.7 0 0 1 1.7-1.8z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 6.5h15a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9.5L5 21v-3.5H4.5A1.5 1.5 0 0 1 3 16V8a1.5 1.5 0 0 1 1.5-1.5z"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
   </svg>
 
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <div class="topbar-inner">
       <div class="topbar-row">
-        <div>
-          <div class="eyebrow-row">
-            <span class="status-pill" id="offline-pill"><span class="dot"></span><span id="offline-pill-text">Caching offline…</span></span>
-            <span class="status-pill" id="vault-pill"><span id="vault-pill-text">Public Guide</span></span>
-            <span class="status-pill storm">Tue 15 Dec Storm</span>
+        <div class="title-block">
+          <div class="topbar-pills">
+            <span class="mini-pill" id="offline-pill"><span class="dot"></span><span id="offline-pill-text">Caching…</span></span>
+            <button type="button" class="mini-pill vault-btn" id="vault-pill"><span id="vault-pill-text">Vault Locked</span></button>
           </div>
           <h1 class="brand-title" id="brand-title">W Trek Offline Guide</h1>
-          <p class="brand-sub" id="brand-sub">5D/4N East-to-West · Chileno → Cuernos → Paine Grande → Grey</p>
         </div>
         <div class="top-actions">
-          <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle light or dark theme" title="Toggle theme">
+          <button type="button" class="icon-btn" id="search-btn" aria-label="Search trail guide" title="Search guide">
+            <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch theme (Light / Dark / Night Tent)" title="Switch theme">
             <svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>
           </button>
-          <button type="button" class="icon-btn" id="settings-btn" aria-label="Offline & Vault settings" title="Offline & Vault settings">
+          <button type="button" class="icon-btn" id="settings-btn" aria-label="Offline & Vault settings" title="Settings & Vault">
             <svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>
           </button>
         </div>
       </div>
 
-      <div class="meta-grid" id="meta-grid">
-        <div><span>Start</span><strong>Sat 12 Dec · 07:00 CLT</strong></div>
-        <div><span>Exit</span><strong>Wed 16 Dec · 18:40 Boat</strong></div>
-        <div><span>Daylight</span><strong>05:29 – 22:00 (~16.5h)</strong></div>
-        <div><span>Package</span><strong id="meta-ref">East-to-West · 5D/4N</strong></div>
+      <div class="topbar-strip-wrap" id="topbar-day-wrap">
+        <div class="day-strip" id="global-day-strip" role="tablist" aria-label="Select W Trek day"></div>
       </div>
     </div>
   </header>
@@ -78,30 +87,62 @@
     <div class="desktop-nav-inner" id="desktop-nav"></div>
   </nav>
 
-  <main>
-    <section id="panel-route" class="panel active" aria-label="Route and daily playbooks"></section>
-    <section id="panel-weather" class="panel" aria-label="Weather and Grey bridges"></section>
-    <section id="panel-checklist" class="panel" aria-label="Tonight checklist and packing split"></section>
-    <section id="panel-camps" class="panel" aria-label="Camps, rules, cutoffs, and contingencies"></section>
+  <main id="app-main">
+    <section id="panel-route" class="panel active" aria-label="Route, offline map, pace calculator, and daily playbooks"></section>
+    <section id="panel-weather" class="panel" aria-label="Weather confidence ribbons and Grey bridges"></section>
+    <section id="panel-checklist" class="panel" aria-label="Pre-trek checklist and packing split"></section>
+    <section id="panel-camps" class="panel" aria-label="Camps, rules, cutoffs, contingencies, and trail Spanish"></section>
     <section id="panel-vault" class="panel" aria-label="Bookings, passports, and emergency contacts"></section>
   </main>
 
-  <nav class="tabbar" id="mobile-nav" aria-label="Mobile navigation"></nav>
+  <nav class="tabbar" aria-label="Mobile navigation">
+    <div class="tabbar-inner" id="mobile-nav">
+      <div class="tab-indicator" id="tab-indicator" aria-hidden="true"></div>
+    </div>
+  </nav>
 
-  <!-- Settings, Offline Status & Vault Unlock Sheet -->
-  <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2 id="modal-title">Offline Setup &amp; Personal Vault</h2>
-        <button type="button" class="btn sm" id="close-modal-btn" aria-label="Close">
+  <!-- Slide-up Settings, Offline Status & Vault Unlock Sheet -->
+  <div class="sheet-backdrop" id="settings-modal" data-open="false" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="modal-title">Offline &amp; Personal Vault</h2>
+          <p class="sheet-sub" id="modal-sub">Cached for Airplane Mode inside Torres del Paine</p>
+        </div>
+        <button type="button" class="icon-btn" id="close-modal-btn" aria-label="Close">
           <svg class="i" aria-hidden="true"><use href="#i-x"/></svg>
         </button>
       </div>
-      <div id="modal-body"></div>
+      <div class="sheet-body" id="modal-body"></div>
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- Slide-up Instant Search Sheet -->
+  <div class="sheet-backdrop" id="search-modal" data-open="false" role="dialog" aria-modal="true" aria-labelledby="search-title">
+    <div class="sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="search-title">Search Trail Pack</h2>
+          <p class="sheet-sub">Find cutoffs, shortcuts, water, camps, Spanish phrases, or bookings</p>
+        </div>
+        <button type="button" class="icon-btn" id="close-search-btn" aria-label="Close search">
+          <svg class="i" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <input type="search" id="search-input" class="input-field" placeholder="Try: shortcut, PDI, rain, water, catamaran, puma…" autocomplete="off" spellcheck="false">
+        <div class="search-chips" id="search-chips"></div>
+        <div class="search-results" id="search-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-text"></span>
+    <button type="button" class="toast-action" id="toast-action" hidden></button>
+  </div>
 
   <script type="module" src="./src/app.js"></script>
 </body>
