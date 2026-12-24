@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly Sunday at 10:35 SGT (02:35 UTC)
+    - cron: "35 2 * * 0"
+  workflow_dispatch:
 
 permissions:
   contents: read
