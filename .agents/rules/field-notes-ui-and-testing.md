@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "styles.css, index.html, src/*.js, tests/*.mjs"
+globs: "**/w-trek-guide/styles.css, **/w-trek-guide/index.html, **/w-trek-guide/src/*.js, **/w-trek-guide/tests/*.mjs"
 description: "Maintain W Trek Guide's Field Notes and Tent Night-Vision themes, trail calculation accuracy, plain copy, and CI checks."
 ---
 # Field Notes UI & Testing Rules
