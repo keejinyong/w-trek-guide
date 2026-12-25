@@ -1,5 +1,5 @@
 ---
-name: verify
+name: verify-w-trek
 description: "Adversarially verify changes in w-trek-guide by running JS syntax checks, unit and privacy tests, headless Chrome offline Airplane Mode smoke.mjs, and vault/cache/copy edge checks before shipping. Use before committing or opening a PR for functional changes, not for docs-only edits."
 ---
 # Verify `w-trek-guide` End-to-End

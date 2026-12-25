@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "sw.js, manifest.webmanifest, src/crypto.js, vault.enc.json, tests/privacy.test.mjs"
+globs: "**/w-trek-guide/sw.js, **/w-trek-guide/manifest.webmanifest, **/w-trek-guide/src/crypto.js, **/w-trek-guide/vault.enc.json, **/w-trek-guide/tests/privacy.test.mjs"
 description: "Enforce shared-origin PWA cache isolation, Airplane Mode precaching, and AES-256-GCM personal vault privacy in W Trek Guide."
 ---
 # Offline PWA & Personal Vault Rules
